@@ -11,6 +11,7 @@ function parsed(row: typeof roleCv.$inferSelect) {
   return {
     id: row.id,
     title: row.title,
+    cvId: row.cvId,
     version: row.version,
     updatedAt: row.updatedAt,
     keywords: row.keywordsJson ? (JSON.parse(row.keywordsJson) as JobKeywords) : null,

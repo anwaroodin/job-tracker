@@ -23,7 +23,8 @@ import { importCv, MAX_PDF_BYTES, pdfText } from "~/server/cv/import.server";
 import { MAX_TITLE_CHARS } from "~/server/cv/tailoring/role";
 import { getDb } from "~/server/db/client.server";
 import { jsonField } from "~/server/form.server";
-import { getCv, getCvAts, getCvDesign, getProfile, saveCv, saveCvAts, saveCvDesign } from "~/server/db/queries/profile.server";
+import { getMasterCv, saveCv, saveCvAts, saveCvDesign } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
 import { createRoleCv, listRoleCvs } from "~/server/db/queries/role-cv.server";
 import { tailoredCvCards } from "~/server/db/queries/tailored-cv.server";
 import { cvDesign, type Cv } from "~/types/cv";
@@ -33,15 +34,8 @@ export async function loader({ context }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [cv, profile, tailored, roles, ats, design] = await Promise.all([
-    getCv(db, user.id),
-    getProfile(db, user.id),
-    tailoredCvCards(db, user.id),
-    listRoleCvs(db, user.id),
-    getCvAts(db, user.id),
-    getCvDesign(db, user.id),
-  ]);
-  return { cv, person: personFor(profile.personal, user), tailored, roles, ats, design };
+  const [master, profile, tailored, roles] = await Promise.all([getMasterCv(db, user.id), getProfile(db, user.id), tailoredCvCards(db, user.id), listRoleCvs(db, user.id)]);
+  return { ...master, person: personFor(profile.personal, user), tailored, roles };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -49,6 +43,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   const user = context.get(userContext);
   const db = getDb(env.DB);
   const form = await request.formData();
+  const { id } = await getMasterCv(db, user.id);
   if (form.get("intent") === "import-cv") {
     const file = form.get("file");
     if (file instanceof File && file.size > MAX_PDF_BYTES) {
@@ -57,13 +52,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     const text = file instanceof File && file.size ? await pdfText(file).catch(() => "") : String(form.get("text") ?? "");
     return { imported: await importCv(env, db, user.id, text) };
   }
-  if (form.get("intent") === "design") {
-    await saveCvDesign(db, user.id, cvDesign(form.get("design")));
+  if (id && form.get("intent") === "design") {
+    await saveCvDesign(db, user.id, id, cvDesign(form.get("design")));
     return { design: true };
   }
-  if (form.get("intent") === "save-ats") {
+  if (id && form.get("intent") === "save-ats") {
     const saved = parseSavedAts(jsonField(form, "ats", "null"));
-    if (saved) await saveCvAts(db, user.id, saved);
+    if (saved) await saveCvAts(db, user.id, id, saved);
     return { ats: !!saved };
   }
   if (form.get("intent") === "role") {
@@ -71,7 +66,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     if (title) throw redirect(`/cv/roles/${await createRoleCv(db, user.id, title)}`);
     return { ok: true };
   }
-  await saveCv(db, user.id, cleanCv(jsonField(form, "cv", "{}")));
+  await saveCv(db, user.id, id, cleanCv(jsonField(form, "cv", "{}")));
   return { ok: true };
 }
 

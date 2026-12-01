@@ -13,7 +13,8 @@ import { cleanPrep, prepRequest, storedPrep, storedStories } from "~/server/cv/p
 import { storedResearch } from "~/server/cv/research";
 import { getDb } from "~/server/db/client.server";
 import { getApplication, savePrep } from "~/server/db/queries/applications.server";
-import { getCv, getStories } from "~/server/db/queries/profile.server";
+import { getCv } from "~/server/db/queries/master-cv.server";
+import { getStories } from "~/server/db/queries/profile.server";
 import { latestTailoredCv } from "~/server/db/queries/tailored-cv.server";
 import { jsonField } from "~/server/form.server";
 
@@ -29,7 +30,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const prep = storedPrep(row.prepJson);
   const research = storedResearch(row.researchJson);
   if (!row.description) return { application, prep, research, request: null };
-  const [cv, tailored, stories] = await Promise.all([getCv(db, user.id), latestTailoredCv(db, user.id, row.id), getStories(db, user.id)]);
+  const [cv, tailored, stories] = await Promise.all([getCv(db, user.id, row.cvId), latestTailoredCv(db, user.id, row.id), getStories(db, user.id)]);
   const request = prepRequest(row, tailored?.cv ?? cvContent(cv), cv.confirmed, research, storedStories(stories));
   return { application, prep, research, request };
 }

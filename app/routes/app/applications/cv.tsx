@@ -18,7 +18,8 @@ import { evidenceText, impliedTerms, scoreBefore } from "~/server/cv/tailoring/q
 import { getDb } from "~/server/db/client.server";
 import { jsonField } from "~/server/form.server";
 import { getApplication, saveResearch } from "~/server/db/queries/applications.server";
-import { getCv, getCvDesign, getProfile } from "~/server/db/queries/profile.server";
+import { getCv, getMasterCv } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
 import { insertTailoredCv, latestTailoredCv } from "~/server/db/queries/tailored-cv.server";
 import type { AtsScore, TailoredCv } from "~/types/cv";
 
@@ -28,14 +29,14 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [row, cv, profile, tailored, design] = await Promise.all([
-    getApplication(db, user.id, params.id),
-    getCv(db, user.id),
+  const row = await getApplication(db, user.id, params.id);
+  if (!row) throw data("Not found", { status: 404 });
+  const [source, profile, tailored] = await Promise.all([
+    getMasterCv(db, user.id, row.cvId),
     getProfile(db, user.id),
     latestTailoredCv(db, user.id, params.id),
-    getCvDesign(db, user.id),
   ]);
-  if (!row) throw data("Not found", { status: 404 });
+  const { cv, design } = source;
 
   const keywords = await storedJobKeywords(row);
   const master = cvContent(cv);
@@ -62,12 +63,9 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = form.get("intent");
 
-  const [row, cv, latest] = await Promise.all([
-    getApplication(db, user.id, params.id),
-    getCv(db, user.id),
-    latestTailoredCv(db, user.id, params.id),
-  ]);
+  const row = await getApplication(db, user.id, params.id);
   if (!row) throw data("Not found", { status: 404 });
+  const [cv, latest] = await Promise.all([getCv(db, user.id, row.cvId), latestTailoredCv(db, user.id, params.id)]);
 
   if (intent === "research") {
     await saveResearch(db, user.id, row.id, JSON.stringify(cleanResearch(jsonField(form, "result", "{}"))));

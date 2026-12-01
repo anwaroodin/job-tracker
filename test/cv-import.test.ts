@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getCv, saveCv } from "~/server/db/queries/profile.server";
+import { getCv, saveCv } from "~/server/db/queries/master-cv.server";
 import { askJev } from "~/server/jev/client.server";
 import { cleanCv } from "~/server/cv/clean";
 import { importCv } from "~/server/cv/import.server";
@@ -328,7 +328,7 @@ describe("saving", () => {
     expect(cv.experience[0].bullets.map((b) => b.text)).toEqual(["Shipped"]);
     expect(cv.skills.map((g) => g.items)).toEqual([["React"]]);
 
-    await saveCv(db, USER_ID, cv);
+    await saveCv(db, USER_ID, null, cv);
     expect(await getCv(db, USER_ID)).toEqual(cv);
   });
 });

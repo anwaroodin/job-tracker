@@ -17,7 +17,8 @@ import { atsScore } from "~/server/cv/tailoring/keywords";
 import { evidenceText, impliedTerms, scoreBefore } from "~/server/cv/tailoring/questions";
 import { getDb } from "~/server/db/client.server";
 import { jsonField } from "~/server/form.server";
-import { getCv, getCvDesign, getProfile } from "~/server/db/queries/profile.server";
+import { getCv, getMasterCv } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
 import { deleteRoleCv, getRoleCv, saveRoleCv } from "~/server/db/queries/role-cv.server";
 import type { AtsScore } from "~/types/cv";
 
@@ -27,8 +28,10 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [role, cv, profile, design] = await Promise.all([getRoleCv(db, user.id, params.id), getCv(db, user.id), getProfile(db, user.id), getCvDesign(db, user.id)]);
+  const role = await getRoleCv(db, user.id, params.id);
   if (!role) throw data("Not found", { status: 404 });
+  const [master, profile] = await Promise.all([getMasterCv(db, user.id, role.cvId), getProfile(db, user.id)]);
+  const { cv, design } = master;
   const hasCv = cv.experience.length > 0 || cv.summaries.length > 0;
   const score: { before: AtsScore; after?: AtsScore } | null = role.cv?.score ?? (role.keywords ? { before: scoreBefore(cvContent(cv), cv.confirmed, role.keywords) } : null);
   return { role, hasCv, score, person: personFor(profile.personal, user), design };
@@ -39,8 +42,9 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   const user = context.get(userContext);
   const db = getDb(env.DB);
   const form = await request.formData();
-  const [role, cv] = await Promise.all([getRoleCv(db, user.id, params.id), getCv(db, user.id)]);
+  const role = await getRoleCv(db, user.id, params.id);
   if (!role) throw data("Not found", { status: 404 });
+  const cv = await getCv(db, user.id, role.cvId);
 
   if (form.get("intent") === "delete") {
     await deleteRoleCv(db, user.id, role.id);

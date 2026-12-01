@@ -1,6 +1,7 @@
 import type { Db } from "~/server/db/client.server";
 import { getApplication } from "~/server/db/queries/applications.server";
-import { getCvDesign, getProfile } from "~/server/db/queries/profile.server";
+import { getMasterCv } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
 import { liveShareLink, putShareLink } from "~/server/db/queries/share-links.server";
 import { latestTailoredCv } from "~/server/db/queries/tailored-cv.server";
 import { personFor, pdfCv } from "~/lib/cv";
@@ -33,18 +34,18 @@ export async function createShareLink(db: Db, userId: string, applicationId: str
 type ShareSource = { userId: string; applicationId: string; includeCv: boolean; expiresAt: string; account: { name: string | null; email: string } };
 
 async function shareView(db: Db, link: ShareSource) {
-  const [row, tailored, profile, design] = await Promise.all([
-    getApplication(db, link.userId, link.applicationId),
+  const row = await getApplication(db, link.userId, link.applicationId);
+  if (!row) return null;
+  const [tailored, profile, master] = await Promise.all([
     link.includeCv ? latestTailoredCv(db, link.userId, link.applicationId) : null,
     link.includeCv ? getProfile(db, link.userId) : null,
-    link.includeCv ? getCvDesign(db, link.userId) : undefined,
+    link.includeCv ? getMasterCv(db, link.userId, row.cvId) : null,
   ]);
-  if (!row) return null;
   const { company, role, location, workType, url, description, logoUrl, employmentType, postedAt, applicants } = row;
   return {
     job: { company, role, location, workType, url, description, logoUrl, employmentType, postedAt, applicants },
     expiresAt: link.expiresAt,
-    cv: tailored && profile ? pdfCv(personFor(profile.personal, link.account), tailored.cv, design) : null,
+    cv: tailored && profile ? pdfCv(personFor(profile.personal, link.account), tailored.cv, master?.design) : null,
   };
 }
 
