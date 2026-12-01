@@ -4,7 +4,7 @@ import { CV_DESIGNS, type CvDesign } from "~/types/cv";
 
 export function DesignPicker({ value, onChange }: { value: CvDesign; onChange: (design: CvDesign) => void }) {
   return (
-    <SideBlock title="Design" aside="Used for every CV">
+    <SideBlock title="Design" aside="Also used for CVs tailored from it">
       <div role="radiogroup" aria-label="CV design" className="flex gap-1">
         {CV_DESIGNS.map((design) => {
           const active = design.value === value;
