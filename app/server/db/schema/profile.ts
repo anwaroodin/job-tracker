@@ -32,6 +32,7 @@ export const profile = sqliteTable("profile", {
     .notNull()
     .default(sql`'[]'`),
   cvJson: text("cv_json"),
+  cvAnswersJson: text("cv_answers_json"),
   cvUpdatedAt: text("cv_updated_at"),
   cvTemplate: text("cv_template"),
   cvAtsJson: text("cv_ats_json"),
