@@ -4,6 +4,7 @@ import { SideBlock, SideRow } from "~/components/ui/side-block";
 import { Form, redirect, useFetcher, useNavigation, useSearchParams } from "react-router";
 import type { Route } from "./+types/cv";
 import { CV_SECTIONS, CvEditor } from "~/components/cv";
+import { CvTabs, MAX_CV_CATEGORY, MAX_CV_NAME } from "~/components/cv/cv-list";
 import { RoleCvs } from "~/components/cv/role-cvs";
 import { TailoredCvList } from "~/components/cv/tailored-grid";
 import { AtsChecks } from "~/components/cv/ats-checks";
@@ -23,19 +24,33 @@ import { importCv, MAX_PDF_BYTES, pdfText } from "~/server/cv/import.server";
 import { MAX_TITLE_CHARS } from "~/server/cv/tailoring/role";
 import { getDb } from "~/server/db/client.server";
 import { jsonField } from "~/server/form.server";
-import { getMasterCv, saveCv, saveCvAts, saveCvDesign } from "~/server/db/queries/master-cv.server";
+import { createCv, deleteCv, getMasterCv, listCvs, renameCv, saveCv, saveCvAts, saveCvDesign, setDefaultCv } from "~/server/db/queries/master-cv.server";
 import { getProfile } from "~/server/db/queries/profile.server";
 import { createRoleCv, listRoleCvs } from "~/server/db/queries/role-cv.server";
-import { tailoredCvCards } from "~/server/db/queries/tailored-cv.server";
+import { tailoredCvCards, tailoredJobsByCv } from "~/server/db/queries/tailored-cv.server";
 import { cvDesign, type Cv } from "~/types/cv";
 import { WordTitle } from "~/components/shell/brand-word";
 
-export async function loader({ context }: Route.LoaderArgs) {
+const chosenCv = (request: Request) => new URL(request.url).searchParams.get("cv");
+const field = (form: FormData, key: string, max: number) => String(form.get(key) ?? "").trim().slice(0, max);
+
+export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [master, profile, tailored, roles] = await Promise.all([getMasterCv(db, user.id), getProfile(db, user.id), tailoredCvCards(db, user.id), listRoleCvs(db, user.id)]);
-  return { ...master, person: personFor(profile.personal, user), tailored, roles };
+  const [master, list, profile, tailored, roles, jobCounts] = await Promise.all([
+    getMasterCv(db, user.id, chosenCv(request)),
+    listCvs(db, user.id),
+    getProfile(db, user.id),
+    tailoredCvCards(db, user.id),
+    listRoleCvs(db, user.id),
+    tailoredJobsByCv(db, user.id),
+  ]);
+  const jobs = new Map(jobCounts.map((row) => [row.cvId, Number(row.count)]));
+  const ids = new Set(list.map((cv) => cv.id));
+  const orphaned = jobCounts.filter((row) => !row.cvId || !ids.has(row.cvId)).reduce((n, row) => n + Number(row.count), 0);
+  const cvs = list.map((cv) => ({ ...cv, jobs: (jobs.get(cv.id) ?? 0) + (cv.isDefault ? orphaned : 0) }));
+  return { ...master, cvs, person: personFor(profile.personal, user), tailored, roles };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -43,7 +58,8 @@ export async function action({ request, context }: Route.ActionArgs) {
   const user = context.get(userContext);
   const db = getDb(env.DB);
   const form = await request.formData();
-  const { id } = await getMasterCv(db, user.id);
+  const current = await getMasterCv(db, user.id, chosenCv(request));
+  const id = current.id;
   if (form.get("intent") === "import-cv") {
     const file = form.get("file");
     if (file instanceof File && file.size > MAX_PDF_BYTES) {
@@ -52,6 +68,19 @@ export async function action({ request, context }: Route.ActionArgs) {
     const text = file instanceof File && file.size ? await pdfText(file).catch(() => "") : String(form.get("text") ?? "");
     return { imported: await importCv(env, db, user.id, text) };
   }
+  if (form.get("intent") === "new-cv") {
+    const name = field(form, "name", MAX_CV_NAME);
+    if (!name) return { ok: false };
+    const cv = form.get("copy") ? current.cv : undefined;
+    const created = await createCv(db, user.id, { name, category: field(form, "category", MAX_CV_CATEGORY) || null, cv });
+    throw redirect(`/cv?cv=${created}${cv ? "" : "&edit"}`);
+  }
+  if (form.get("intent") === "role") {
+    const title = field(form, "title", MAX_TITLE_CHARS);
+    if (title) throw redirect(`/cv/roles/${await createRoleCv(db, user.id, title)}`);
+    return { ok: true };
+  }
+  if (!id && form.get("intent")) return { ok: false };
   if (id && form.get("intent") === "design") {
     await saveCvDesign(db, user.id, id, cvDesign(form.get("design")));
     return { design: true };
@@ -61,17 +90,30 @@ export async function action({ request, context }: Route.ActionArgs) {
     if (saved) await saveCvAts(db, user.id, id, saved);
     return { ats: !!saved };
   }
-  if (form.get("intent") === "role") {
-    const title = String(form.get("title") ?? "").trim().slice(0, MAX_TITLE_CHARS);
-    if (title) throw redirect(`/cv/roles/${await createRoleCv(db, user.id, title)}`);
+  if (id && form.get("intent") === "rename") {
+    const name = field(form, "name", MAX_CV_NAME);
+    if (name) await renameCv(db, user.id, id, { name, category: field(form, "category", MAX_CV_CATEGORY) || null });
+    return { ok: !!name };
+  }
+  if (id && form.get("intent") === "default") {
+    await setDefaultCv(db, user.id, id);
     return { ok: true };
+  }
+  if (id && form.get("intent") === "delete-cv") {
+    await deleteCv(db, user.id, id);
+    throw redirect("/cv");
   }
   await saveCv(db, user.id, id, cleanCv(jsonField(form, "cv", "{}")));
   return { ok: true };
 }
 
-export default function CvPage({ loaderData, actionData }: Route.ComponentProps) {
+export default function CvRoute(props: Route.ComponentProps) {
+  return <CvPage key={props.loaderData.id ?? "new"} {...props} />;
+}
+
+function CvPage({ loaderData, actionData }: Route.ComponentProps) {
   const [cv, setCv] = useState<Cv>(loaderData.cv);
+  const current = loaderData.cvs.find((c) => c.id === loaderData.id) ?? null;
   const [dirty, setDirty] = useState(false);
   const nav = useNavigation();
   const saving = nav.state === "submitting" && nav.formData?.get("intent") !== "import-cv";
@@ -79,7 +121,14 @@ export default function CvPage({ loaderData, actionData }: Route.ComponentProps)
   const [params, setParams] = useSearchParams();
   const editing = params.has("edit");
   const setMode = (mode: "edit" | null) =>
-    setParams(mode ? { [mode]: "" } : {}, { replace: true, preventScrollReset: true });
+    setParams(
+      (next) => {
+        if (mode) next.set(mode, "");
+        else next.delete("edit");
+        return next;
+      },
+      { replace: true, preventScrollReset: true },
+    );
   const designFetcher = useFetcher();
   const saveFetcher = useFetcher();
   const design = cvDesign(designFetcher.formData?.get("design") ?? loaderData.design);
@@ -105,7 +154,7 @@ export default function CvPage({ loaderData, actionData }: Route.ComponentProps)
         <div>
           <PageTitle
             title={<WordTitle word="resume" label="Your CV" />}
-            sub="Everything you've done, in your own words. Each job's tailored CV is rewritten from this."
+            sub="Everything you've done, in your own words. Keep one CV per kind of job; each job's tailored CV is rewritten from the one it picks."
           />
         </div>
         <div className="flex items-center gap-4">
@@ -123,13 +172,13 @@ export default function CvPage({ loaderData, actionData }: Route.ComponentProps)
         </div>
       </header>
 
+      <div className="rise -mb-6" style={stagger(1)}>
+        <CvTabs cvs={loaderData.cvs} current={current} />
+      </div>
+
       {!editing && (
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-12">
           <aside className="flex flex-col gap-5 lg:sticky lg:top-16 lg:self-start">
-            <div>
-              <h2 className="text-[16px] font-medium text-text-primary">Master CV</h2>
-              <p className="mt-0.5 text-[13.5px] text-text-tertiary">What every tailored CV is rewritten from.</p>
-            </div>
             <CvPreview cv={data} width={380} filename={`${loaderData.person.name || "CV"} - CV.pdf`} />
             <PdfButton cv={data} filename={`${loaderData.person.name || "CV"} - CV.pdf`} />
             <DesignPicker value={design} onChange={chooseDesign} />
