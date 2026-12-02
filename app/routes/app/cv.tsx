@@ -77,7 +77,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   if (form.get("intent") === "role") {
     const title = field(form, "title", MAX_TITLE_CHARS);
-    if (title) throw redirect(`/cv/roles/${await createRoleCv(db, user.id, title)}`);
+    if (title) throw redirect(`/cv/roles/${await createRoleCv(db, user.id, title, id)}`);
     return { ok: true };
   }
   if (!id && form.get("intent")) return { ok: false };

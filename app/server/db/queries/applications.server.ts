@@ -177,6 +177,13 @@ export function saveJdKeywords(db: Db, userId: string, id: string, json: string)
     .where(and(eq(application.id, id), eq(application.userId, userId)));
 }
 
+export function saveApplicationCv(db: Db, userId: string, id: string, cvId: string) {
+  return db
+    .update(application)
+    .set({ cvId })
+    .where(and(eq(application.id, id), eq(application.userId, userId)));
+}
+
 export function saveResearch(db: Db, userId: string, id: string, json: string) {
   return db
     .update(application)
