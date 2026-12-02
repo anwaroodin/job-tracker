@@ -184,6 +184,13 @@ export function saveApplicationCv(db: Db, userId: string, id: string, cvId: stri
     .where(and(eq(application.id, id), eq(application.userId, userId)));
 }
 
+export function saveJevMatch(db: Db, userId: string, id: string, json: string) {
+  return db
+    .update(application)
+    .set({ jevMatchJson: json })
+    .where(and(eq(application.id, id), eq(application.userId, userId)));
+}
+
 export function saveResearch(db: Db, userId: string, id: string, json: string) {
   return db
     .update(application)

@@ -5,6 +5,8 @@ import { parseSavedAts, type SavedAts } from "~/lib/ats";
 import { EMPTY_CV } from "~/lib/cv";
 import { cleanCv } from "../../cv/clean";
 import { cvDesign, type Cv, type CvDesign } from "~/types/cv";
+import type { JevCvScore } from "~/types/jev-score";
+import { storedJev } from "../../jev/stored";
 import { getAnswers, saveAnswers } from "./profile.server";
 
 export const DEFAULT_CV_NAME = "Main CV";
@@ -47,6 +49,7 @@ export async function getMasterCv(db: Db, userId: string, id?: string | null) {
     category: row?.category ?? null,
     design: cvDesign(row?.design),
     ats: parse<SavedAts | null>(row?.atsJson ?? null, parseSavedAts, null),
+    jevScore: storedJev<JevCvScore>(row?.jevScoreJson ?? null),
     cv,
   };
 }
@@ -104,4 +107,8 @@ export function saveCvDesign(db: Db, userId: string, id: string, design: CvDesig
 
 export function saveCvAts(db: Db, userId: string, id: string, ats: SavedAts) {
   return db.update(masterCv).set({ atsJson: JSON.stringify(ats) }).where(mine(userId, id));
+}
+
+export function saveCvJevScore(db: Db, userId: string, id: string, score: JevCvScore) {
+  return db.update(masterCv).set({ jevScoreJson: JSON.stringify(score) }).where(mine(userId, id));
 }
