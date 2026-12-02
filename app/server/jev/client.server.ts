@@ -18,6 +18,19 @@ export interface NoulQuestion {
   criteria: { true: string; false: string };
 }
 
+export interface ScoreQuestion {
+  type: "score";
+  instructions: string | Record<string, string>;
+  criteria: string[];
+}
+
+export interface ScoreAnswer {
+  type: "score";
+  score: number;
+  probabilities: Record<string, number>;
+  confidence: number;
+}
+
 export interface ChoiceAnswer<K extends string> {
   type: "choice";
   choice: K;
@@ -45,7 +58,7 @@ export interface JevResponse<A> {
 export async function askJev<A>(
   apiKey: string,
   state: unknown,
-  questions: Record<string, ChoiceQuestion<string> | NoulQuestion>,
+  questions: Record<string, ChoiceQuestion<string> | NoulQuestion | ScoreQuestion>,
 ): Promise<JevResponse<A>> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(API_URL, {
