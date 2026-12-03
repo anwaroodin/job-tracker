@@ -15,7 +15,7 @@ import { EditsView } from "./edits";
 import { KeywordGroups } from "./keyword-groups";
 import { BrandWord } from "~/components/shell/brand-word";
 
-type Tab = "cv" | "changes" | "keywords" | "letter" | "job" | "company";
+type Tab = "cv" | "changes" | "keywords" | "recruiter" | "letter" | "job" | "company";
 
 function Empty({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -36,6 +36,7 @@ export function TailoredTabs({
   description,
   research,
   company,
+  recruiter,
 }: {
   cv: TailoredCv | null;
   person: Person;
@@ -45,6 +46,7 @@ export function TailoredTabs({
   description?: string | null;
   research?: CompanyResearch | null;
   company?: string;
+  recruiter?: React.ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>("cv");
   const [editing, setEditing] = useState(false);
@@ -54,6 +56,7 @@ export function TailoredTabs({
     { id: "cv", label: "CV" },
     ...(changes ? [{ id: "changes" as const, label: "What changed", count: cv?.edits?.length || undefined }] : []),
     ...(score ? [{ id: "keywords" as const, label: "Keywords" }] : []),
+    ...(recruiter ? [{ id: "recruiter" as const, label: "Recruiter read" }] : []),
     ...(letter ? [{ id: "letter" as const, label: "Cover letter" }] : []),
     ...(description ? [{ id: "job" as const, label: "Job description" }] : []),
     ...(research ? [{ id: "company" as const, label: company ? `About ${company}` : "Company" }] : []),
@@ -101,6 +104,7 @@ export function TailoredTabs({
           ))}
         {shown === "changes" && cv && <EditsView cv={cv} keywords={score?.before.keywords.map((k) => k.term) ?? []} />}
         {shown === "keywords" && score && <KeywordGroups before={score.before} after={score.after} />}
+        {shown === "recruiter" && recruiter}
         {shown === "letter" && cv && <CoverLetterDocument person={person} letter={cv.coverLetter} />}
         {shown === "job" && description && (
           <div className="max-w-3xl">
