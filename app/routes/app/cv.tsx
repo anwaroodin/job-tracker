@@ -8,6 +8,7 @@ import { CvTabs, MAX_CV_CATEGORY, MAX_CV_NAME } from "~/components/cv/cv-list";
 import { RoleCvs } from "~/components/cv/role-cvs";
 import { TailoredCvList } from "~/components/cv/tailored-grid";
 import { AtsChecks } from "~/components/cv/ats-checks";
+import { JevCvSection } from "~/components/cv/jev-score";
 import { CvPreview, PdfButton } from "~/components/cv/cv-preview";
 import { DesignPicker } from "~/components/cv/design-picker";
 import { Button } from "~/components/ui/button";
@@ -23,6 +24,7 @@ import { cleanCv } from "~/server/cv/clean";
 import { importCv, MAX_PDF_BYTES, pdfText } from "~/server/cv/import.server";
 import { MAX_TITLE_CHARS } from "~/server/cv/tailoring/role";
 import { getDb } from "~/server/db/client.server";
+import { cvJevView, scoreMasterCv } from "~/server/services/cv-score.server";
 import { jsonField } from "~/server/form.server";
 import { createCv, deleteCv, getMasterCv, listCvs, renameCv, saveCv, saveCvAts, saveCvDesign, setDefaultCv } from "~/server/db/queries/master-cv.server";
 import { getProfile } from "~/server/db/queries/profile.server";
@@ -50,7 +52,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const ids = new Set(list.map((cv) => cv.id));
   const orphaned = jobCounts.filter((row) => !row.cvId || !ids.has(row.cvId)).reduce((n, row) => n + Number(row.count), 0);
   const cvs = list.map((cv) => ({ ...cv, jobs: (jobs.get(cv.id) ?? 0) + (cv.isDefault ? orphaned : 0) }));
-  return { ...master, cvs, person: personFor(profile.personal, user), tailored, roles };
+  return { ...master, jev: await cvJevView(master), cvs, person: personFor(profile.personal, user), tailored, roles };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -81,6 +83,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     return { ok: true };
   }
   if (!id && form.get("intent")) return { ok: false };
+  if (form.get("intent") === "jev-score") return scoreMasterCv(env, db, user.id, id);
   if (id && form.get("intent") === "design") {
     await saveCvDesign(db, user.id, id, cvDesign(form.get("design")));
     return { design: true };
@@ -199,6 +202,7 @@ function CvPage({ loaderData, actionData }: Route.ComponentProps) {
           </aside>
 
           <div className="flex min-w-0 flex-col gap-10">
+            <JevCvSection score={loaderData.jev.score} stale={loaderData.jev.stale} />
             <PageSection id="tailored" title="Tailored CVs" description={`The latest for each job${loaderData.tailored.length ? ` · ${loaderData.tailored.length} in total` : ""}.`}>
               <TailoredCvList cards={loaderData.tailored} />
             </PageSection>
