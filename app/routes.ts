@@ -18,6 +18,8 @@ export default [
   route("api/ext/applications", "routes/api/ext/applications.ts"),
   route("api/ext/applications/:id", "routes/api/ext/application.ts"),
   
+  route("api/v1/*", "routes/api/v1.ts"),
+
   route("api/gmail/status", "routes/api/gmail/status.ts"),
   route("api/activity", "routes/api/activity.ts"),
   route("api/search", "routes/api/search.ts"),
