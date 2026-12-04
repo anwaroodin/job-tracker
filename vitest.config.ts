@@ -3,10 +3,14 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: { "~": fileURLToPath(new URL("./app", import.meta.url)) },
+    alias: {
+      "~": fileURLToPath(new URL("./app", import.meta.url)),
+      "cloudflare:workers": fileURLToPath(new URL("./test/cloudflare-workers.ts", import.meta.url)),
+    },
   },
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    server: { deps: { inline: ["@cloudflare/workers-oauth-provider"] } },
   },
 });
