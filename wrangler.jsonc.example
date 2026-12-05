@@ -17,7 +17,8 @@
 	"name": "job-tracker",
 	"compatibility_date": "2026-09-16",
 	"compatibility_flags": [
-		"nodejs_compat"
+		"nodejs_compat",
+		"global_fetch_strictly_public"
 	],
 	"main": "./workers/app.ts",
 	"observability": {
@@ -55,6 +56,10 @@
 	"kv_namespaces": [
 		{
 			"binding": "SESSIONS",
+			"id": "replace_with_id"
+		},
+		{
+			"binding": "OAUTH_KV",
 			"id": "replace_with_id"
 		}
 	],
