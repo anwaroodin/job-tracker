@@ -1,5 +1,6 @@
 import { data, Link } from "react-router";
 import type { Route } from "./+types/cv";
+import { JevMatchReport, JevMatchSummary } from "~/components/cv/jev-score";
 import { SourcePicker } from "~/components/cv/source-picker";
 import { ScoreView } from "~/components/tailored-cv/score";
 import { TailoredTabs } from "~/components/tailored-cv/tailored-tabs";
@@ -17,6 +18,9 @@ import { atsScore } from "~/server/cv/tailoring/keywords";
 import { revertChange } from "~/server/cv/tailoring/resume";
 import { evidenceText, impliedTerms, scoreBefore } from "~/server/cv/tailoring/questions";
 import { getDb } from "~/server/db/client.server";
+import { storedJev } from "~/server/jev/stored";
+import { matchJevView, scoreJobMatch } from "~/server/services/cv-score.server";
+import type { JevMatch } from "~/types/jev-score";
 import { jsonField } from "~/server/form.server";
 import { getApplication, saveApplicationCv, saveResearch } from "~/server/db/queries/applications.server";
 import { getCv, getMasterCv, listCvs } from "~/server/db/queries/master-cv.server";
@@ -57,6 +61,7 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     tailored,
     cvs,
     cvId: source.id,
+    jev: await matchJevView(storedJev<JevMatch>(row.jevMatchJson), row.description || null, master, tailored?.cv ?? null),
   };
 }
 
@@ -69,6 +74,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 
   const row = await getApplication(db, user.id, params.id);
   if (!row) throw data("Not found", { status: 404 });
+  if (intent === "jev-match") return scoreJobMatch(env, db, user.id, row.id);
   if (intent === "cv") {
     await saveApplicationCv(db, user.id, row.id, String(form.get("cvId")));
     return { ok: true };
@@ -97,7 +103,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 }
 
 export default function TailoredCvPage({ loaderData }: Route.ComponentProps) {
-  const { application, canTailor, researchRequest, research, hasCv, hasDescription, score, person, design, tailored, cvs, cvId } = loaderData;
+  const { application, canTailor, researchRequest, research, hasCv, hasDescription, score, person, design, tailored, cvs, cvId, jev } = loaderData;
 
   return (
     <div className={`flex flex-col gap-8 ${SANS_PAGE}`}>
@@ -146,6 +152,7 @@ export default function TailoredCvPage({ loaderData }: Route.ComponentProps) {
             description={application.description}
             research={research}
             company={application.company}
+            recruiter={<JevMatchReport match={jev.match} stale={jev.stale} canScore={hasCv && hasDescription} />}
           />
         </div>
 
@@ -155,6 +162,7 @@ export default function TailoredCvPage({ loaderData }: Route.ComponentProps) {
               <ScoreView before={score.before} after={score.after} />
             </SideBlock>
           )}
+          <JevMatchSummary match={jev.match} stale={jev.stale} canScore={hasCv && hasDescription} />
           <SourcePicker cvs={cvs} value={cvId} />
           <SideBlock title="This CV">
             <p className="text-[13.5px] text-text-secondary">

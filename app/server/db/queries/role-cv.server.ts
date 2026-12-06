@@ -3,6 +3,8 @@ import type { JobKeywords, TailoredCv } from "~/types/cv";
 import type { Db } from "../client.server";
 import { skillGroups } from "../../cv/clean";
 import { roleCv } from "../schema";
+import type { JevMatch } from "~/types/jev-score";
+import { storedJev } from "../../jev/stored";
 
 const mine = (userId: string, id: string) => and(eq(roleCv.userId, userId), eq(roleCv.id, id));
 
@@ -12,6 +14,7 @@ function parsed(row: typeof roleCv.$inferSelect) {
     id: row.id,
     title: row.title,
     cvId: row.cvId,
+    jevMatch: storedJev<JevMatch>(row.jevMatchJson),
     version: row.version,
     updatedAt: row.updatedAt,
     keywords: row.keywordsJson ? (JSON.parse(row.keywordsJson) as JobKeywords) : null,
@@ -53,4 +56,8 @@ export function saveRoleCv(db: Db, userId: string, id: string, version: number, 
 
 export function deleteRoleCv(db: Db, userId: string, id: string) {
   return db.delete(roleCv).where(mine(userId, id));
+}
+
+export function saveRoleJevMatch(db: Db, userId: string, id: string, match: JevMatch) {
+  return db.update(roleCv).set({ jevMatchJson: JSON.stringify(match) }).where(mine(userId, id));
 }

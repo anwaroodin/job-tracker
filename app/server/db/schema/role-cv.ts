@@ -12,6 +12,7 @@ export const roleCv = sqliteTable(
     keywordsJson: text("keywords_json"),
     json: text("json"),
     cvId: text("cv_id"),
+    jevMatchJson: text("jev_match_json"),
     version: integer("version").notNull().default(0),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),

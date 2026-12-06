@@ -13,6 +13,7 @@ export const masterCv = sqliteTable(
     json: text("json").notNull(),
     design: text("design"),
     atsJson: text("ats_json"),
+    jevScoreJson: text("jev_score_json"),
     isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
