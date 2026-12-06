@@ -12,7 +12,8 @@ import { gapsRequest, skillGaps, sortGaps, withAnswers } from "~/server/cv/tailo
 import { roleDescription } from "~/server/cv/tailoring/role";
 import { type Db, getDb } from "~/server/db/client.server";
 import { getApplication, saveJdKeywords } from "~/server/db/queries/applications.server";
-import { getCv, saveCv } from "~/server/db/queries/profile.server";
+import { getCv } from "~/server/db/queries/master-cv.server";
+import { saveAnswers } from "~/server/db/queries/profile.server";
 import { getRoleCv, saveRoleCv, saveRoleKeywords } from "~/server/db/queries/role-cv.server";
 import { insertTailoredCv, latestTailoredCv } from "~/server/db/queries/tailored-cv.server";
 import { isPipelineVersion, type JobKeywords, type TailoredCv } from "~/types/cv";
@@ -26,6 +27,7 @@ async function jobTarget(db: Db, userId: string, id: string) {
   const description = row.description;
   return {
     title: undefined,
+    cvId: row.cvId,
     description: () => description,
     keywords: await storedJobKeywords(row),
     research: storedResearch(row.researchJson),
@@ -42,6 +44,7 @@ async function roleTarget(db: Db, userId: string, id: string) {
   if (!row) return null;
   return {
     title: row.title,
+    cvId: row.cvId,
     description: (keywords: JobKeywords | null) => (keywords ? roleDescription(row.title, keywords) : ""),
     keywords: row.keywords,
     research: null,
@@ -82,13 +85,11 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (!body) throw data({ error: "invalid_json" }, { status: 400 });
 
   const db = getDb(env.DB);
-  const [target, saved] = await Promise.all([
-    body.roleId ? roleTarget(db, userId, String(body.roleId)) : jobTarget(db, userId, String(body.applicationId ?? "")),
-    getCv(db, userId),
-  ]);
+  const target = await (body.roleId ? roleTarget(db, userId, String(body.roleId)) : jobTarget(db, userId, String(body.applicationId ?? "")));
   if (!target) throw data({ error: "no_job_description" }, { status: 400 });
+  const saved = await getCv(db, userId, target.cvId);
   const cv = body.answers.length ? { ...saved, confirmed: withAnswers(saved.confirmed, body.answers) } : saved;
-  if (body.answers.length) await saveCv(db, userId, cv);
+  if (body.answers.length) await saveAnswers(db, userId, cv.confirmed);
 
   const master = cvContent(cv);
   if (!master.experience.length && !master.summary) throw data({ error: "no_cv" }, { status: 400 });
@@ -113,7 +114,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   if (body.stage === "gaps") {
     const { implied, ask } = sortGaps(body.result, ctx.keywords ? skillGaps(ctx.keywords, master, cv.confirmed) : []);
     const confirmed = withAnswers(cv.confirmed, implied);
-    if (implied.length) await saveCv(db, userId, { ...cv, confirmed });
+    if (implied.length) await saveAnswers(db, userId, confirmed);
     return ask.length ? { questions: ask } : startTailoring({ ...ctx, confirmed }, state.strategy);
   }
   if (!STAGES.has(body.stage as Stage)) throw data({ error: "invalid_stage" }, { status: 400 });

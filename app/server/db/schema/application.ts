@@ -21,6 +21,7 @@ export const application = sqliteTable(
     notes: text("notes").notNull().default(""),
     // Job description captured by the browser extension when applying.
     description: text("description").notNull().default(""),
+    cvId: text("cv_id"),
     // Listing facts captured with the posting: "Full-time", when it went up, "Over 100 applicants".
     employmentType: text("employment_type").notNull().default(""),
     postedAt: text("posted_at"),

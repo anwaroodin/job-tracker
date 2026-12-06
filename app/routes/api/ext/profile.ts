@@ -2,7 +2,8 @@ import type { Route } from "./+types/profile";
 import { envContext } from "~/server/context.server";
 import { getDb } from "~/server/db/client.server";
 import { allSkills } from "~/lib/cv";
-import { getCv, getProfile } from "~/server/db/queries/profile.server";
+import { getCv } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
 import { extUser, guarded, json, preflight } from "~/server/extension/http.server";
 
 /** GET /api/ext/profile: the profile the extension fills application forms from. */

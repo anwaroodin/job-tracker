@@ -11,6 +11,7 @@ function parsed(row: typeof roleCv.$inferSelect) {
   return {
     id: row.id,
     title: row.title,
+    cvId: row.cvId,
     version: row.version,
     updatedAt: row.updatedAt,
     keywords: row.keywordsJson ? (JSON.parse(row.keywordsJson) as JobKeywords) : null,
@@ -18,10 +19,10 @@ function parsed(row: typeof roleCv.$inferSelect) {
   };
 }
 
-export async function createRoleCv(db: Db, userId: string, title: string) {
+export async function createRoleCv(db: Db, userId: string, title: string, cvId: string | null) {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await db.insert(roleCv).values({ id, userId, title, createdAt: now, updatedAt: now });
+  await db.insert(roleCv).values({ id, userId, title, cvId, createdAt: now, updatedAt: now });
   return id;
 }
 
@@ -36,6 +37,10 @@ export function listRoleCvs(db: Db, userId: string) {
     .from(roleCv)
     .where(eq(roleCv.userId, userId))
     .orderBy(desc(roleCv.updatedAt));
+}
+
+export function saveRoleCvSource(db: Db, userId: string, id: string, cvId: string) {
+  return db.update(roleCv).set({ cvId }).where(mine(userId, id));
 }
 
 export function saveRoleKeywords(db: Db, userId: string, id: string, keywords: JobKeywords) {

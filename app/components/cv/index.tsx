@@ -16,7 +16,7 @@ export const CV_SECTIONS = [
   { id: "education", title: "Education" },
   { id: "projects", title: "Projects" },
   { id: "skills", title: "Skills", description: "Grouped as on your CV, plus certifications." },
-  { id: "answers", title: "Answers", description: "What you told tailoring you have, or don't, beyond this CV." },
+  { id: "answers", title: "Answers", description: "What you told tailoring you have, or don't, beyond your CVs. Shared by all of them." },
 ] as const;
 
 function CvPart({ id, children }: { id: (typeof CV_SECTIONS)[number]["id"]; children: React.ReactNode }) {

@@ -3,7 +3,8 @@ import { keywordInText } from "../../cv/tailoring/keywords";
 import type { Db } from "../../db/client.server";
 import { savedJobs } from "../../db/queries/applications.server";
 import { contactCounts } from "../../db/queries/contacts.server";
-import { getCv, getProfile } from "../../db/queries/profile.server";
+import { getCv } from "../../db/queries/master-cv.server";
+import { getProfile } from "../../db/queries/profile.server";
 import { listRoleCvs } from "../../db/queries/role-cv.server";
 import { tailoringByApplication } from "../../db/queries/tailored-cv.server";
 

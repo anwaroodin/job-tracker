@@ -1,5 +1,6 @@
 import { data, Link } from "react-router";
 import type { Route } from "./+types/cv";
+import { SourcePicker } from "~/components/cv/source-picker";
 import { ScoreView } from "~/components/tailored-cv/score";
 import { TailoredTabs } from "~/components/tailored-cv/tailored-tabs";
 import { TailorPanel } from "~/components/tailored-cv/tailor-panel";
@@ -17,8 +18,9 @@ import { revertChange } from "~/server/cv/tailoring/resume";
 import { evidenceText, impliedTerms, scoreBefore } from "~/server/cv/tailoring/questions";
 import { getDb } from "~/server/db/client.server";
 import { jsonField } from "~/server/form.server";
-import { getApplication, saveResearch } from "~/server/db/queries/applications.server";
-import { getCv, getCvDesign, getProfile } from "~/server/db/queries/profile.server";
+import { getApplication, saveApplicationCv, saveResearch } from "~/server/db/queries/applications.server";
+import { getCv, getMasterCv, listCvs } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
 import { insertTailoredCv, latestTailoredCv } from "~/server/db/queries/tailored-cv.server";
 import type { AtsScore, TailoredCv } from "~/types/cv";
 
@@ -28,14 +30,15 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [row, cv, profile, tailored, design] = await Promise.all([
-    getApplication(db, user.id, params.id),
-    getCv(db, user.id),
+  const row = await getApplication(db, user.id, params.id);
+  if (!row) throw data("Not found", { status: 404 });
+  const [source, cvs, profile, tailored] = await Promise.all([
+    getMasterCv(db, user.id, row.cvId),
+    listCvs(db, user.id),
     getProfile(db, user.id),
     latestTailoredCv(db, user.id, params.id),
-    getCvDesign(db, user.id),
   ]);
-  if (!row) throw data("Not found", { status: 404 });
+  const { cv, design } = source;
 
   const keywords = await storedJobKeywords(row);
   const master = cvContent(cv);
@@ -52,6 +55,8 @@ export async function loader({ context, params }: Route.LoaderArgs) {
     person: personFor(profile.personal, user),
     design,
     tailored,
+    cvs,
+    cvId: source.id,
   };
 }
 
@@ -62,12 +67,13 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   const form = await request.formData();
   const intent = form.get("intent");
 
-  const [row, cv, latest] = await Promise.all([
-    getApplication(db, user.id, params.id),
-    getCv(db, user.id),
-    latestTailoredCv(db, user.id, params.id),
-  ]);
+  const row = await getApplication(db, user.id, params.id);
   if (!row) throw data("Not found", { status: 404 });
+  if (intent === "cv") {
+    await saveApplicationCv(db, user.id, row.id, String(form.get("cvId")));
+    return { ok: true };
+  }
+  const [cv, latest] = await Promise.all([getCv(db, user.id, row.cvId), latestTailoredCv(db, user.id, params.id)]);
 
   if (intent === "research") {
     await saveResearch(db, user.id, row.id, JSON.stringify(cleanResearch(jsonField(form, "result", "{}"))));
@@ -91,7 +97,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 }
 
 export default function TailoredCvPage({ loaderData }: Route.ComponentProps) {
-  const { application, canTailor, researchRequest, research, hasCv, hasDescription, score, person, design, tailored } = loaderData;
+  const { application, canTailor, researchRequest, research, hasCv, hasDescription, score, person, design, tailored, cvs, cvId } = loaderData;
 
   return (
     <div className={`flex flex-col gap-8 ${SANS_PAGE}`}>
@@ -149,6 +155,7 @@ export default function TailoredCvPage({ loaderData }: Route.ComponentProps) {
               <ScoreView before={score.before} after={score.after} />
             </SideBlock>
           )}
+          <SourcePicker cvs={cvs} value={cvId} />
           <SideBlock title="This CV">
             <p className="text-[13.5px] text-text-secondary">
               {tailored ? `Version ${tailored.version}${tailored.cv.pipeline ? ` (${tailored.cv.pipeline})` : ""} · tailored ${shortDate(tailored.createdAt)}` : "Not tailored yet"}

@@ -2,6 +2,7 @@ import { Delete02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { data, Form, Link, redirect } from "react-router";
 import type { Route } from "./+types/role-cv";
+import { SourcePicker } from "~/components/cv/source-picker";
 import { ScoreView } from "~/components/tailored-cv/score";
 import { TailoredTabs } from "~/components/tailored-cv/tailored-tabs";
 import { TailorPanel } from "~/components/tailored-cv/tailor-panel";
@@ -17,8 +18,9 @@ import { atsScore } from "~/server/cv/tailoring/keywords";
 import { evidenceText, impliedTerms, scoreBefore } from "~/server/cv/tailoring/questions";
 import { getDb } from "~/server/db/client.server";
 import { jsonField } from "~/server/form.server";
-import { getCv, getCvDesign, getProfile } from "~/server/db/queries/profile.server";
-import { deleteRoleCv, getRoleCv, saveRoleCv } from "~/server/db/queries/role-cv.server";
+import { getCv, getMasterCv, listCvs } from "~/server/db/queries/master-cv.server";
+import { getProfile } from "~/server/db/queries/profile.server";
+import { deleteRoleCv, getRoleCv, saveRoleCv, saveRoleCvSource } from "~/server/db/queries/role-cv.server";
 import type { AtsScore } from "~/types/cv";
 
 export const handle = { title: (data: { role: { title: string } }) => data.role.title };
@@ -27,11 +29,13 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [role, cv, profile, design] = await Promise.all([getRoleCv(db, user.id, params.id), getCv(db, user.id), getProfile(db, user.id), getCvDesign(db, user.id)]);
+  const role = await getRoleCv(db, user.id, params.id);
   if (!role) throw data("Not found", { status: 404 });
+  const [master, cvs, profile] = await Promise.all([getMasterCv(db, user.id, role.cvId), listCvs(db, user.id), getProfile(db, user.id)]);
+  const { cv, design } = master;
   const hasCv = cv.experience.length > 0 || cv.summaries.length > 0;
   const score: { before: AtsScore; after?: AtsScore } | null = role.cv?.score ?? (role.keywords ? { before: scoreBefore(cvContent(cv), cv.confirmed, role.keywords) } : null);
-  return { role, hasCv, score, person: personFor(profile.personal, user), design };
+  return { role, hasCv, score, person: personFor(profile.personal, user), design, cvs, cvId: master.id };
 }
 
 export async function action({ request, context, params }: Route.ActionArgs) {
@@ -39,8 +43,13 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   const user = context.get(userContext);
   const db = getDb(env.DB);
   const form = await request.formData();
-  const [role, cv] = await Promise.all([getRoleCv(db, user.id, params.id), getCv(db, user.id)]);
+  const role = await getRoleCv(db, user.id, params.id);
   if (!role) throw data("Not found", { status: 404 });
+  if (form.get("intent") === "cv") {
+    await saveRoleCvSource(db, user.id, role.id, String(form.get("cvId")));
+    return { ok: true };
+  }
+  const cv = await getCv(db, user.id, role.cvId);
 
   if (form.get("intent") === "delete") {
     await deleteRoleCv(db, user.id, role.id);
@@ -54,7 +63,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
 }
 
 export default function RoleCvPage({ loaderData }: Route.ComponentProps) {
-  const { role, hasCv, score, person, design } = loaderData;
+  const { role, hasCv, score, person, design, cvs, cvId } = loaderData;
 
   return (
     <div className={`flex flex-col gap-8 ${SANS_PAGE}`}>
@@ -95,6 +104,7 @@ export default function RoleCvPage({ loaderData }: Route.ComponentProps) {
               <ScoreView before={score.before} after={score.after} />
             </SideBlock>
           )}
+          <SourcePicker cvs={cvs} value={cvId} />
           <SideBlock title="This CV">
             <p className="text-[13.5px] text-text-secondary">{role.cv ? `Version ${role.version} · tailored ${shortDate(role.updatedAt)}` : "Not tailored yet"}</p>
             <Link to="/cv#roles" className="text-[13px] text-text-secondary underline-offset-4 hover:text-text-primary hover:underline">

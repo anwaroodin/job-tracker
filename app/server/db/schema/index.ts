@@ -20,3 +20,4 @@ export * from "./contact";
 export * from "./email-pattern";
 export * from "./outreach-usage";
 export * from "./runner-run";
+export * from "./master-cv";

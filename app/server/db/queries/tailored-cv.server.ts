@@ -71,3 +71,12 @@ export async function tailoredCvCards(db: Db, userId: string): Promise<TailoredC
     return { ...row, cv };
   });
 }
+
+export function tailoredJobsByCv(db: Db, userId: string) {
+  return db
+    .select({ cvId: application.cvId, count: sql<number>`count(distinct ${tailoredCv.applicationId})` })
+    .from(tailoredCv)
+    .innerJoin(application, eq(application.id, tailoredCv.applicationId))
+    .where(eq(tailoredCv.userId, userId))
+    .groupBy(application.cvId);
+}

@@ -1,10 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../client.server";
 import { profile } from "../schema";
-import { parseSavedAts, type SavedAts } from "~/lib/ats";
-import { EMPTY_CV } from "~/lib/cv";
-import { cleanCv } from "../../cv/clean";
-import { cvDesign, type Cv, type CvDesign } from "~/types/cv";
+import { cleanConfirmations } from "../../cv/clean";
+import type { Confirmation } from "~/types/cv";
 import type { ProfileForm } from "~/types/profile";
 
 const nowIso = () => new Date().toISOString();
@@ -99,34 +97,6 @@ export async function saveProfile(db: Db, userId: string, form: ProfileForm) {
     .onConflictDoUpdate({ target: profile.userId, set: row });
 }
 
-export async function getCv(db: Db, userId: string): Promise<Cv> {
-  const [row] = await db
-    .select({ json: profile.cvJson })
-    .from(profile)
-    .where(eq(profile.userId, userId))
-    .limit(1);
-  if (!row?.json) return EMPTY_CV;
-  try {
-    return cleanCv(JSON.parse(row.json));
-  } catch {
-    return EMPTY_CV;
-  }
-}
-
-export function saveCv(db: Db, userId: string, cv: Cv) {
-  const now = nowIso();
-  const set = { cvJson: JSON.stringify(cv), cvUpdatedAt: now, updatedAt: now };
-  return db
-    .insert(profile)
-    .values({ userId, ...set })
-    .onConflictDoUpdate({ target: profile.userId, set });
-}
-
-export async function getCvDesign(db: Db, userId: string) {
-  const [row] = await db.select({ design: profile.cvTemplate }).from(profile).where(eq(profile.userId, userId)).limit(1);
-  return cvDesign(row?.design);
-}
-
 function saveProfileField(db: Db, userId: string, field: Partial<typeof profile.$inferInsert>) {
   const set = { ...field, updatedAt: nowIso() };
   return db
@@ -135,22 +105,17 @@ function saveProfileField(db: Db, userId: string, field: Partial<typeof profile.
     .onConflictDoUpdate({ target: profile.userId, set });
 }
 
-export function saveCvDesign(db: Db, userId: string, design: CvDesign) {
-  return saveProfileField(db, userId, { cvTemplate: design });
-}
-
-export async function getCvAts(db: Db, userId: string): Promise<SavedAts | null> {
-  const [row] = await db.select({ json: profile.cvAtsJson }).from(profile).where(eq(profile.userId, userId)).limit(1);
-  if (!row?.json) return null;
+export async function getAnswers(db: Db, userId: string): Promise<Confirmation[]> {
+  const [row] = await db.select({ json: profile.cvAnswersJson }).from(profile).where(eq(profile.userId, userId)).limit(1);
   try {
-    return parseSavedAts(JSON.parse(row.json));
+    return cleanConfirmations(JSON.parse(row?.json ?? "[]"));
   } catch {
-    return null;
+    return [];
   }
 }
 
-export function saveCvAts(db: Db, userId: string, ats: SavedAts) {
-  return saveProfileField(db, userId, { cvAtsJson: JSON.stringify(ats) });
+export function saveAnswers(db: Db, userId: string, confirmed: Confirmation[]) {
+  return saveProfileField(db, userId, { cvAnswersJson: JSON.stringify(confirmed) });
 }
 
 export async function getStories(db: Db, userId: string) {
