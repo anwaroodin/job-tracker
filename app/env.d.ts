@@ -4,8 +4,11 @@
  * Bindings (DB, CVS, SESSIONS, ASSETS) and non-secret vars (APP_URL) come
  * from wrangler's generated file automatically.
  */
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+
 declare global {
   interface Env {
+    OAUTH_PROVIDER: OAuthHelpers;
     // Secrets — set with `wrangler secret put <NAME>`
     SESSION_SECRET: string;
     GOOGLE_CLIENT_ID: string;

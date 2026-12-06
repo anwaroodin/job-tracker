@@ -1,9 +1,12 @@
+import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { RouterContextProvider, createRequestHandler } from "react-router";
 import * as build from "virtual:react-router/server-build";
+import { mcpHandler } from "~/server/api/mcp.server";
 import { sessionCookies } from "~/server/auth/session.server";
 import { envContext, execContext } from "~/server/context.server";
 import { syncGmail } from "~/server/gmail/sync/index.server";
 import { enqueueGmailSyncs } from "~/server/gmail/sync/schedule.server";
+import { READ_SCOPE, SCOPES } from "~/server/oauth/scopes";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const AUTH_PATH = "/api/auth/";
@@ -12,7 +15,7 @@ const EXTENSION_ORIGIN = /^(chrome|moz)-extension:\/\//;
 
 const requestHandler = createRequestHandler(build, import.meta.env.MODE);
 
-export default {
+const app = {
   async fetch(request, env, ctx) {
     if (isCrossOriginMutation(request)) return new Response("Forbidden", { status: 403 });
     const context = new RouterContextProvider();
@@ -25,6 +28,32 @@ export default {
     for (const cookie of new Set(cookies)) withCookies.headers.append("Set-Cookie", cookie);
     return withCookies;
   },
+} satisfies ExportedHandler<Env>;
+
+const providers = new Map<string, OAuthProvider<Env>>();
+
+function oauthProvider(origin: string) {
+  let provider = providers.get(origin);
+  if (!provider) {
+    provider = new OAuthProvider<Env>({
+      apiRoute: "/mcp",
+      apiHandler: mcpHandler,
+      defaultHandler: app,
+      authorizeEndpoint: "/oauth/authorize",
+      tokenEndpoint: "/oauth/token",
+      clientRegistrationEndpoint: "/oauth/register",
+      clientIdMetadataDocumentEnabled: true,
+      scopesSupported: SCOPES,
+      requiredScopes: [READ_SCOPE],
+      resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin] },
+    });
+    providers.set(origin, provider);
+  }
+  return provider;
+}
+
+export default {
+  fetch: (request, env, ctx) => oauthProvider(new URL(request.url).origin).fetch(request, env, ctx),
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(enqueueGmailSyncs(env));
   },

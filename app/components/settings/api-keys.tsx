@@ -47,7 +47,7 @@ function NewKey({ origin }: { origin: string }) {
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>{token ? "Your new key" : "New API key"}</DialogTitle>
-            <DialogDescription>{token ? "Copy it now. It's only shown once, and j*b stores just a fingerprint of it." : "For your own scripts on the REST API."}</DialogDescription>
+            <DialogDescription>{token ? "Copy it now. It's only shown once, and j*b stores just a fingerprint of it." : "For your own scripts on the REST API. To connect an AI app, use Connected apps instead: there's no key to copy."}</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {token ? (
@@ -129,7 +129,8 @@ export function ApiKeys({ keys, origin }: { keys: ApiKeyView[]; origin: string }
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-lg text-[13.5px] leading-relaxed text-text-secondary">
-          For your own scripts on the REST API at <span className="font-mono text-[12.5px]">{origin}/api/v1</span>.
+          For your own scripts on the REST API at <span className="font-mono text-[12.5px]">{origin}/api/v1</span>. Keys don't work with MCP: AI apps connect above,
+          without a key.
         </p>
         <NewKey origin={origin} />
       </div>

@@ -27,6 +27,8 @@ import { ClassificationSection } from "~/components/settings/classification-sect
 import { SharedLinks } from "~/components/settings/shared-links";
 import { ThemeSetting } from "~/components/settings/theme-setting";
 import { ApiKeys } from "~/components/settings/api-keys";
+import { ConnectedApps } from "~/components/settings/connected-apps";
+import { connectedApps, disconnectApp } from "~/server/oauth/grants.server";
 import { apiScope, createApiKey } from "~/server/api/keys.server";
 import { deleteApiKey, listApiKeys } from "~/server/db/queries/api-keys.server";
 import { text } from "~/server/extension/input.server";
@@ -37,15 +39,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const env = context.get(envContext);
   const user = context.get(userContext);
   const db = getDb(env.DB);
-  const [settings, estimate, links, tailored, apiKeys] = await Promise.all([
+  const [settings, estimate, links, tailored, apiKeys, apps] = await Promise.all([
     getSettings(db, user.id),
     reclassifyEstimate(db, user.id),
     activeShareLinks(db, user.id, new Date().toISOString()),
     tailoredApplicationIds(db, user.id),
     listApiKeys(db, user.id),
+    connectedApps(env, user.id),
   ]);
   const shared = links.map((l) => ({ ...l, hasTailoredCv: tailored.has(l.applicationId) }));
-  return { user, settings, estimate, shared, jevAvailable: jevAvailable(env), apiKeys, origin: new URL(request.url).origin };
+  return { user, settings, estimate, shared, jevAvailable: jevAvailable(env), apiKeys, apps, origin: new URL(request.url).origin };
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -62,6 +65,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   }
   if (intent === "create-key") {
     return createApiKey(db, user.id, text(form.get("name"), 60) || "API key", apiScope(form.get("scope")));
+  }
+  if (intent === "revoke-grant") {
+    await disconnectApp(env, user.id, String(form.get("id")));
+    return { ok: true };
   }
   if (intent === "revoke-key") {
     await deleteApiKey(db, user.id, String(form.get("id")));
@@ -91,6 +98,7 @@ const SECTIONS = [
   { id: "gmail", title: "Gmail" },
   { id: "data", title: "Data" },
   { id: "sharing", title: "Shared links" },
+  { id: "connected", title: "Connected apps" },
   { id: "api", title: "API keys" },
   { id: "appearance", title: "Appearance" },
   { id: "account", title: "Account" },
@@ -174,6 +182,10 @@ export default function SettingsPage({ loaderData }: Route.ComponentProps) {
 
           <PageSection id="sharing" title="Shared links" description="Applications you've shared with a link.">
             <SharedLinks links={loaderData.shared} />
+          </PageSection>
+
+          <PageSection id="connected" title="Connected apps" description="AI apps you've let use your tracker through MCP. Each one signs in to j*b and asks you first.">
+            <ConnectedApps apps={loaderData.apps} origin={loaderData.origin} />
           </PageSection>
 
           <PageSection id="api" title="API keys" description="Keys for your own scripts.">
