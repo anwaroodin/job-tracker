@@ -55,6 +55,7 @@ npm install
 ```bash
 npx wrangler d1 create job-tracker-db
 npx wrangler kv namespace create SESSIONS
+npx wrangler kv namespace create OAUTH_KV
 npx wrangler r2 bucket create job-tracker-cvs
 ```
 
@@ -107,6 +108,16 @@ The CV page sends each step to the runner, which runs `claude -p` and shows how 
 The runner only accepts requests from `localhost:5173` and `JOB_TRACKER_URL`. It reads your Claude Code login only to ask `api.anthropic.com` for your usage, the way `/usage` does. `agy` runs headless with every tool allowed, so it is sandboxed in an empty temporary folder that is deleted afterwards.
 
 </details>
+
+## Connecting AI agents
+
+j*b is an MCP server at `/mcp`. Agents connect with OAuth: they open j*b, you sign in with Google and approve read-only or read and write access, and you can disconnect them in Settings → Connected apps. In Claude Code:
+
+```bash
+claude mcp add --transport http j0b https://<your-worker>.workers.dev/mcp && claude mcp login j0b
+```
+
+In claude.ai or ChatGPT, add a custom connector with the same URL. For your own scripts, create an API key in Settings and call the REST API at `/api/v1` (`GET /api/v1` lists the endpoints).
 
 ## Built with
 
